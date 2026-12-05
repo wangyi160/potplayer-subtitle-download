@@ -8,6 +8,12 @@
 - 选中列表项后使用播放器原生操作下载或加载字幕。
 - 安装器检测本机 64 位 PotPlayer，并提供服务地址设置及卸载入口。
 
+## PotPlayer 版本
+
+当前适配基准为 **PotPlayer 1.7.23172（Windows 64 位）**，播放器入口程序为 `PotPlayerMini64.exe`。搜索窗口与菜单集成基于此版本开发和调试，其他版本的兼容性待验证。
+
+可在播放器的“关于 PotPlayer”窗口查看版本。本次核对的核心文件 `PotPlayer64.dll` 文件版本为 `1.7.23172.0`。
+
 ## 安装
 
 从 Releases 下载 `PotPlayer-Subtitle-Download-Setup-1.0.0.exe`，关闭播放器后运行，确认播放器位置并填写字幕服务地址。安装完成后正常启动 PotPlayer。
