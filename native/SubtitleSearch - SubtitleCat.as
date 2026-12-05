@@ -1,7 +1,7 @@
 // PotPlayer subtitle-service client. Upstream addresses never enter the player.
 string CatHelper = "@@HELPER_PATH@@";
 string GetTitle() { HostExecuteProgram(CatHelper,"bootstrap"); return "字幕搜索服务"; }
-string GetVersion() { return "1.0.0"; }
+string GetVersion() { return "1.0.1"; }
 string GetDesc() { return "通过字幕搜索服务查找和下载外挂字幕。"; }
 string Fetch(string command,int &out code) {
     code=0;JsonReader reader;JsonValue data;
