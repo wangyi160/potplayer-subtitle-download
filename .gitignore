@@ -1,0 +1,7 @@
+/build/
+/release/
+*.log
+*.tmp
+*.part
+.vscode/
+.idea/
