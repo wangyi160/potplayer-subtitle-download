@@ -1,6 +1,7 @@
 #include "player_windows.hpp"
 #include <commctrl.h>
 #include <wincrypt.h>
+#include "auto_sync_job.hpp"
 #include "search_report.hpp"
 #include "download_cache.hpp"
 
@@ -90,7 +91,8 @@ std::string clickResponse(const Json& addon,const std::vector<std::wstring>& arg
 }
 struct Watch {
     DWORD pid;
-    HWND search=nullptr;
+    HWND main=nullptr,search=nullptr,lyrics=nullptr;
+    fs::path media;
     HMODULE dll=nullptr;
     std::map<DWORD,HHOOK> hooks;
     HWINEVENTHOOK events=nullptr;
@@ -102,34 +104,44 @@ struct Watch {
         if(!hook)throw std::runtime_error("无法连接字幕窗口");
         hooks.emplace(tid,hook);
     }
-    void refresh(){
-        HWND found=nullptr,player=nullptr;
+    void refresh(bool changed){
+        HWND foundSearch=nullptr,foundLyrics=nullptr,foundMain=nullptr;
         for(HWND h:windows())if(pidof(h)==pid){
-            if(cls(h)==L"PotPlayer64")player=h;
-            if(GetDlgItem(h,3033)&&GetDlgItem(h,3026)&&GetDlgItem(h,3242))found=h;
+            if(cls(h)==L"PotPlayer64")foundMain=h;
+            if(GetDlgItem(h,3033)&&GetDlgItem(h,3026)&&GetDlgItem(h,3242))foundSearch=h;
+            if(GetDlgItem(GetDlgItem(h,2426),3242))foundLyrics=h;
         }
-        if(found && search!=found){
-            connect(found);PostMessageW(found,RegisterWindowMessageW(L"SubtitleDownload.CatSearch.Attach"),0,0);
-            if(player){connect(player);PostMessageW(player,RegisterWindowMessageW(L"PotPlayer.SubtitleDialog.AttachPlayer"),reinterpret_cast<WPARAM>(found),0);}
+        if(foundSearch && search!=foundSearch){
+            connect(foundSearch);PostMessageW(foundSearch,RegisterWindowMessageW(L"SubtitleDownload.CatSearch.Attach"),0,0);
+            if(foundMain){connect(foundMain);PostMessageW(foundMain,RegisterWindowMessageW(L"PotPlayer.SubtitleDialog.AttachPlayer"),reinterpret_cast<WPARAM>(foundSearch),0);}
         }
-        search=found;
+        if(foundLyrics && foundMain && (lyrics!=foundLyrics || main!=foundMain)){
+            connect(foundLyrics);PostMessageW(foundLyrics,RegisterWindowMessageW(L"OneClick.LyricSync.Attach"),(WPARAM)foundMain,0);
+            connect(foundMain);PostMessageW(foundMain,RegisterWindowMessageW(L"PotPlayer.SubtitleDialog.AttachPlayer"),reinterpret_cast<WPARAM>(foundLyrics),0);
+        }
+        if(foundMain && (changed || foundMain!=main || media.empty())){
+            auto next=media_path(pid,text(foundMain));
+            if(!next.empty() && (next!=media || foundMain!=main)){connect(foundMain);PostMessageW(foundMain,RegisterWindowMessageW(L"OneClick.SubtitleOffset.Refresh"),0,0);}
+            media=next;
+        }
+        main=foundMain;search=foundSearch;lyrics=foundLyrics;
     }
     int run(){
         Handle guard(CreateMutexW(nullptr,FALSE,mutexName(pid).c_str()));
         if(!guard.h || GetLastError()==ERROR_ALREADY_EXISTS)return 0;
         Handle process(OpenProcess(SYNCHRONIZE,FALSE,pid));if(!process.h)return 0;
         dll=LoadLibraryExW((self().parent_path()/L"SubtitleToolsPanel.dll").c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-        if(!dll)throw std::runtime_error("找不到字幕下载组件");
+        if(!dll)throw std::runtime_error("找不到字幕对轴组件");
         eventThread=GetCurrentThreadId();MSG m;PeekMessageW(&m,nullptr,0,0,PM_NOREMOVE);
         events=SetWinEventHook(EVENT_OBJECT_CREATE,EVENT_OBJECT_NAMECHANGE,nullptr,windowEvent,pid,0,WINEVENT_OUTOFCONTEXT|WINEVENT_SKIPOWNPROCESS);
-        refresh();
+        refresh(true);
         while(MsgWaitForMultipleObjects(1,&process.h,FALSE,INFINITE,QS_ALLINPUT)==WAIT_OBJECT_0+1){
-            bool pending=false;
+            bool pending=false,changed=false;
             while(PeekMessageW(&m,nullptr,0,0,PM_REMOVE)){
-                if(m.message==refreshMessage){pending=true;}
+                if(m.message==refreshMessage){pending=true;changed|=(HWND)m.wParam==main || cls((HWND)m.wParam)==L"PotPlayer64";}
                 else{TranslateMessage(&m);DispatchMessageW(&m);}
             }
-            if(pending)refresh();
+            if(pending)refresh(changed);
         }
         return 0;
     }
@@ -153,6 +165,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int){
             if(!existing.h)start_hidden({self().wstring(),L"watch",std::to_wstring(pid)});
             stdout_text("{}");return 0;
         }
+        if(args[1]==L"sync-subtitle")return autosync::job(args,pid,addon);
         if(args[1]==L"cat-search-begin" || args[1]==L"cat-search-report")return cat_report(args,pid);
         return 2;
     }catch(const std::exception& e){try{save(local()/L"Native/subtitle-tools-error.json",{{"error",e.what()}});}catch(...){}return 1;}

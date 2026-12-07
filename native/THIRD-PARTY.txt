@@ -21,3 +21,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+
+FFmpeg headers (build-time declarations only)
+Copyright belongs to the individual authors listed in the retained headers.
+Headers are licensed under GNU LGPL version 2.1 or later; the repository includes
+third_party/ffmpeg/COPYING.LGPLv2.1. The installer contains no FFmpeg executable
+or decoder library. Audio functions are resolved from the existing PotPlayer
+ffcodec64.dll. VAD calls likewise reuse the player's verified installed engine;
+no recognition engine, model, ASR worker or transcription feature is packaged.
