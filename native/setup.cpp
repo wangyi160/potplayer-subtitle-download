@@ -5,7 +5,7 @@
 #include <regex>
 using namespace oc;
 static const wchar_t* Product=L"PotPlayer 字幕下载";
-static const wchar_t* VersionFolder=L"1.0.1";
+static const wchar_t* VersionFolder=L"1.0.3";
 static const wchar_t* Completion=L"安装完成。右键一级菜单选择“搜索在线字幕…”。";
 static const wchar_t* MenuName=L"SubtitleDownload.xml";
 static const std::vector<fs::path> Targets={L"Extension/Subtitle/Search/SubtitleSearch - SubtitleCat.as",L"Menus/SubtitleDownload.xml"};
@@ -60,7 +60,7 @@ static void register_package(const fs::path& player,const fs::path& root,bool in
  if(self()!=file)write(file,read(self()));
  HKEY key;
  if(RegCreateKeyExW(HKEY_CURRENT_USER,keyname.c_str(),0,nullptr,0,KEY_SET_VALUE,nullptr,&key,nullptr))throw std::runtime_error("无法注册卸载入口");
- std::map<std::wstring,std::wstring> fields={{L"DisplayName",Product},{L"DisplayVersion",L"1.0.1"},{L"Publisher",L"字幕下载"},
+ std::map<std::wstring,std::wstring> fields={{L"DisplayName",Product},{L"DisplayVersion",L"1.0.3"},{L"Publisher",L"字幕下载"},
     {L"InstallLocation",root.wstring()},{L"DisplayIcon",(player/L"PotPlayerMini64.exe").wstring()},{L"UninstallString",command({file.wstring(),L"--uninstall",root.wstring()})}};
  for(auto& kv:fields){auto err=RegSetValueExW(key,kv.first.c_str(),0,REG_SZ,(BYTE*)kv.second.c_str(),(DWORD)(kv.second.size()+1)*2);
    if(err){RegCloseKey(key);throw std::runtime_error("无法保存卸载入口");}}
@@ -120,7 +120,7 @@ static Json configure(fs::path player,fs::path root,bool registration,bool addin
    plan["files"][k]={{"expected",current[k]["sha"]},{"state",desired[k]}};
    rollback["files"][k]={{"expected",desired[k]["sha"]},{"state",current[k]}};
  }
- Json record={{"product","PotPlayerSubtitleDownload"},{"version","1.0.1"},{"root",str(root)},
+ Json record={{"product","PotPlayerSubtitleDownload"},{"version","1.0.3"},{"root",str(root)},
    {"player",str(player)},{"settings",str(prefs)},{"original_files",originals},
    {"original_settings",originalSettings},{"installed_files",owned},{"state",adding?"installed":"uninstalled"}};
  if(status)status(L"正在更新播放器菜单…");

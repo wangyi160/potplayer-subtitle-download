@@ -2,6 +2,7 @@
 #include <commctrl.h>
 #include <wincrypt.h>
 #include "search_report.hpp"
+#include "download_cache.hpp"
 
 namespace {
 constexpr UINT refreshMessage=WM_APP+121;
@@ -102,9 +103,15 @@ struct Watch {
         hooks.emplace(tid,hook);
     }
     void refresh(){
-        HWND found=nullptr;
-        for(HWND h:windows())if(pidof(h)==pid && GetDlgItem(h,3033)&&GetDlgItem(h,3026)&&GetDlgItem(h,3242)){found=h;break;}
-        if(found && search!=found){connect(found);PostMessageW(found,RegisterWindowMessageW(L"SubtitleDownload.CatSearch.Attach"),0,0);}
+        HWND found=nullptr,player=nullptr;
+        for(HWND h:windows())if(pidof(h)==pid){
+            if(cls(h)==L"PotPlayer64")player=h;
+            if(GetDlgItem(h,3033)&&GetDlgItem(h,3026)&&GetDlgItem(h,3242))found=h;
+        }
+        if(found && search!=found){
+            connect(found);PostMessageW(found,RegisterWindowMessageW(L"SubtitleDownload.CatSearch.Attach"),0,0);
+            if(player){connect(player);PostMessageW(player,RegisterWindowMessageW(L"PotPlayer.SubtitleDialog.AttachPlayer"),reinterpret_cast<WPARAM>(found),0);}
+        }
         search=found;
     }
     int run(){
@@ -139,6 +146,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int){
         }
         DWORD pid=args[1]==L"watch" && args.size()==3?std::stoul(args[2]):parent_pid();
         if(lower(process_path(pid).wstring())!=lower((path(addon.at("player"))/L"PotPlayerMini64.exe").wstring()))return 3;
+        if(args[1]==L"service-download-cached" && args.size()==3){stdout_text(download_cache::read(pid,utf8(args[2])));return 0;}
         if(args[1]==L"watch"){Watch watch{pid};return watch.run();}
         if(args[1]==L"bootstrap"){
             Handle existing(OpenMutexW(SYNCHRONIZE,FALSE,mutexName(pid).c_str()));

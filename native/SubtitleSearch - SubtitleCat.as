@@ -1,7 +1,7 @@
 // PotPlayer subtitle-service client. Upstream addresses never enter the player.
 string CatHelper = "@@HELPER_PATH@@";
 string GetTitle() { HostExecuteProgram(CatHelper,"bootstrap"); return "字幕搜索服务"; }
-string GetVersion() { return "1.0.1"; }
+string GetVersion() { return "1.0.3"; }
 string GetDesc() { return "通过字幕搜索服务查找和下载外挂字幕。"; }
 string Fetch(string command,int &out code) {
     code=0;JsonReader reader;JsonValue data;
@@ -81,6 +81,8 @@ array<dictionary> SubtitleSearch(string MovieFileName,dictionary MovieMetaData) 
 }
 string SubtitleDownload(string id) {
     if(id.empty() || HostRegExpParse(id,"^([A-Za-z0-9_-]+)$").empty())return "";
-    HostIncTimeOut(35000);int code;
-    return Fetch("service-download "+id,code);
+    // The dialog prepares the checked subtitles before invoking the native action.
+    // This call reads only that batch's temporary result, never the network.
+    int code;
+    return Fetch("service-download-cached "+id,code);
 }
