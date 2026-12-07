@@ -1,5 +1,4 @@
 #pragma once
-#include <winver.h>
 
 struct UI {
     HWND window=nullptr,heading=nullptr,combo=nullptr,status=nullptr,button=nullptr,browse=nullptr;
@@ -13,20 +12,6 @@ struct UI {
     int px(int value)const{return MulDiv(value,dpi,96);}
 };
 
-static std::wstring player_version(const fs::path& player){
-    auto file=player/L"PotPlayer64.dll";
-    DWORD ignored=0,size=GetFileVersionInfoSizeW(file.c_str(),&ignored);
-    if(size){
-        std::vector<BYTE> bytes(size);VS_FIXEDFILEINFO* info=nullptr;UINT length=0;
-        if(GetFileVersionInfoW(file.c_str(),0,size,bytes.data()) &&
-           VerQueryValueW(bytes.data(),L"\\",reinterpret_cast<void**>(&info),&length) && length>=sizeof *info)
-            return L"PotPlayer "+std::to_wstring(HIWORD(info->dwFileVersionMS))+L"."+
-                std::to_wstring(LOWORD(info->dwFileVersionMS))+L"."+
-                std::to_wstring(HIWORD(info->dwFileVersionLS))+L"  ·  64 位";
-    }
-    return L"PotPlayer 64 位";
-}
-
 static void setup_status(UI& ui,const std::wstring& value,bool error=false){
     ui.error=error;
     SetWindowTextW(ui.status,value.c_str());
@@ -35,7 +20,24 @@ static void setup_status(UI& ui,const std::wstring& value,bool error=false){
 
 static void setup_selection(UI& ui,const fs::path& player){
     SetWindowTextW(ui.combo,player.c_str());
-    setup_status(ui,player.empty()?L"请选择 PotPlayerMini64.exe":player_version(player));
+    if(player.empty()){
+        setup_status(ui,L"未检测到 PotPlayer，点击“选择…”指定播放器。",true);
+        SetWindowTextW(ui.button,L"请选择播放器");EnableWindow(ui.button,FALSE);return;
+    }
+    try{validate(player);}catch(const std::exception& e){
+        setup_status(ui,wide(e.what()),true);SetWindowTextW(ui.button,L"请选择播放器");EnableWindow(ui.button,FALSE);return;
+    }
+    auto version=setup_player::version(player);
+    if(ui.remove.empty() && !version.known){
+        setup_status(ui,L"无法读取 PotPlayer 版本，请重新选择或更新播放器。",true);
+        SetWindowTextW(ui.button,L"无法确认版本");EnableWindow(ui.button,FALSE);return;
+    }
+    auto detected=L"已检测：PotPlayer "+version.display()+L"  ·  64 位";
+    if(ui.remove.empty() && !version.meets_minimum()){
+        setup_status(ui,detected+L"\n版本低于 1.7，请先升级播放器。",true);
+        SetWindowTextW(ui.button,L"请先升级 PotPlayer");EnableWindow(ui.button,FALSE);return;
+    }
+    setup_status(ui,detected);
     auto root=ui.root.empty()?install_root(player):ui.root;
     bool installed=!player.empty() && json(root/L"installation.json").value("state",std::string())=="installed";
     SetWindowTextW(ui.button,ui.remove.empty()?(installed?L"更新":L"安装"):L"卸载");
@@ -108,7 +110,7 @@ static LRESULT CALLBACK window_proc(HWND h,UINT message,WPARAM wp,LPARAM lp){
             wchar_t file[32768]{};OPENFILENAMEW pick{sizeof pick};pick.hwndOwner=h;
             pick.lpstrFilter=L"PotPlayer 64 位\0PotPlayerMini64.exe\0\0";pick.lpstrFile=file;pick.nMaxFile=32768;
             pick.lpstrTitle=L"选择 PotPlayer";pick.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
-            if(GetOpenFileNameW(&pick))try{setup_selection(*p,validate(fs::path(file).parent_path()));}
+            if(GetOpenFileNameW(&pick))try{setup_selection(*p,fs::path(file).parent_path());}
                 catch(const std::exception& e){setup_status(*p,wide(e.what()),true);}
             return 0;
         }
@@ -142,7 +144,9 @@ static LRESULT CALLBACK window_proc(HWND h,UINT message,WPARAM wp,LPARAM lp){
             SetWindowTextW(p->button,p->removed?L"完成":L"打开 PotPlayer");setup_status(*p,L"");
         }else{
             EnableWindow(p->browse,TRUE);EnableWindow(p->combo,TRUE);
-            SetWindowTextW(p->button,p->remove.empty()?L"重试安装":L"重试卸载");setup_status(*p,*s,true);
+            setup_selection(*p,fs::path(text(p->combo)));
+            if(IsWindowEnabled(p->button))SetWindowTextW(p->button,p->remove.empty()?L"重试安装":L"重试卸载");
+            setup_status(*p,*s,true);
         }
         return 0;
     }
@@ -183,7 +187,7 @@ static int setup_ui(HINSTANCE instance,const fs::path& remove,const fs::path& se
     if(!remove.empty())player=path(json(remove/L"installation.json").at("player"));
     else if(player.empty()&&!ui.players.empty())player=ui.players[0];
     setup_selection(ui,player);if(!remove.empty())ShowWindow(ui.browse,SW_HIDE);
-    ShowWindow(h,SW_SHOWNORMAL);UpdateWindow(h);SetFocus(player.empty()?ui.browse:ui.button);
+    ShowWindow(h,SW_SHOWNORMAL);UpdateWindow(h);SetFocus(IsWindowEnabled(ui.button)?ui.button:ui.browse);
     MSG message;
     while(GetMessageW(&message,nullptr,0,0)>0){
         if(message.message==WM_KEYDOWN&&message.wParam==VK_RETURN){

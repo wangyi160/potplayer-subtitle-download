@@ -1,11 +1,12 @@
 #include "core.hpp"
+#include "setup_player.hpp"
 #include <commctrl.h>
 #include <commdlg.h>
 #include <setupapi.h>
 #include <regex>
 using namespace oc;
 static const wchar_t* Product=L"PotPlayer 字幕下载与微调";
-static const wchar_t* VersionFolder=L"1.1.1";
+static const wchar_t* VersionFolder=L"1.1.2";
 static const wchar_t* Completion=L"安装完成";
 static const wchar_t* MenuName=L"SubtitleDownload.xml";
 static const std::vector<fs::path> Targets={L"Extension/Subtitle/Search/SubtitleSearch - SubtitleCat.as",L"Menus/SubtitleDownload.xml"};
@@ -17,9 +18,9 @@ static Json bytes_state(const std::string& body){return {{"exists",true},{"sha",
 static void put_state(const fs::path& p,const Json& state){if(!state.at("exists").get<bool>()){std::error_code ec;fs::remove(p,ec);if(ec)throw std::system_error(ec);return;}auto data=unhex(state.at("data"));if(hash_data(data)!=state.at("sha"))throw std::runtime_error("文件内容校验失败");write(p,data);}
 static std::string id(const fs::path& p){return hash_data(utf8(lower(fs::absolute(p).wstring()))).substr(0,12);}
 static fs::path install_root(const fs::path& player){return env(L"LOCALAPPDATA")/L"Programs/PotPlayerSubtitleDownload"/wide(id(player));}
-static fs::path validate(fs::path p){p=fs::absolute(p).lexically_normal().make_preferred();DWORD type=0;if(!GetBinaryTypeW((p/L"PotPlayerMini64.exe").c_str(),&type)||type!=SCS_64BIT_BINARY||!fs::is_regular_file(p/L"PotPlayer64.dll"))throw std::runtime_error("请选择原版 64 位 PotPlayer 的安装文件夹");return p;}
+using setup_player::validate;
+using setup_player::detect;
 static void closed(const fs::path& player){Handle snap(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0));PROCESSENTRY32W p={sizeof p};if(Process32FirstW(snap,&p))do{if(_wcsicmp(p.szExeFile,L"PotPlayerMini64.exe")==0&&lower(process_path(p.th32ProcessID).wstring())==lower((player/L"PotPlayerMini64.exe").wstring()))throw std::runtime_error("请先关闭这个 PotPlayer，再点击安装或卸载");}while(Process32NextW(snap,&p));}
-static std::vector<fs::path> detect(){std::vector<fs::path> candidates;for(HKEY hive:{HKEY_CURRENT_USER,HKEY_LOCAL_MACHINE})for(REGSAM view:{KEY_WOW64_64KEY,KEY_WOW64_32KEY}){HKEY k;if(RegOpenKeyExW(hive,L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\PotPlayerMini64.exe",0,KEY_READ|view,&k)==0){wchar_t b[32768]={};DWORD n=sizeof b;if(RegQueryValueExW(k,0,0,0,(BYTE*)b,&n)==0){std::wstring value=b;if(value.size()>1&&value.front()==L'"'&&value.back()==L'"')value=value.substr(1,value.size()-2);candidates.push_back(fs::path(value).parent_path());}RegCloseKey(k);}}candidates.push_back(env(L"ProgramFiles")/L"DAUM/PotPlayer");candidates.push_back(env(L"ProgramFiles")/L"PotPlayer");std::set<std::wstring> seen;std::vector<fs::path> result;for(auto p:candidates)try{p=validate(p);if(seen.insert(lower(p.wstring())).second)result.push_back(p);}catch(...){}return result;}
 static Json setting(const fs::path& player,const wchar_t* name){auto ini=player/L"PotPlayerMini64.ini";if(fs::exists(ini)){wchar_t b[32768];GetPrivateProfileStringW(L"Settings",name,L"{MISSING-ONECLICK}",b,32768,ini.c_str());return {{"exists",std::wstring(b)!=L"{MISSING-ONECLICK}"},{"value",utf8(b)},{"ini",true}};}HKEY key;DWORD type=0,size=0;LONG err=RegOpenKeyExW(HKEY_CURRENT_USER,Registry,0,KEY_QUERY_VALUE,&key);if(err!=0)return {{"exists",false},{"ini",false}};err=RegQueryValueExW(key,name,0,&type,0,&size);std::string data(size,0);if(err==0)err=RegQueryValueExW(key,name,0,&type,(BYTE*)data.data(),&size);RegCloseKey(key);return {{"exists",err==0},{"ini",false},{"type",type},{"data",hex(data)}};}
 static void setting_write(const fs::path& player,const wchar_t* name,const Json& value){if(value.at("ini").get<bool>()){auto text=wide(value.value("value",std::string()));if(!WritePrivateProfileStringW(L"Settings",name,value.at("exists").get<bool>()?text.c_str():nullptr,(player/L"PotPlayerMini64.ini").c_str()))throw std::runtime_error("无法保存原生设置");return;}HKEY key;if(RegCreateKeyExW(HKEY_CURRENT_USER,Registry,0,0,0,KEY_SET_VALUE,0,&key,0))throw std::runtime_error("无法保存播放器菜单设置");LONG err;if(!value.at("exists").get<bool>())err=RegDeleteValueW(key,name);else{auto data=unhex(value.at("data"));err=RegSetValueExW(key,name,0,value.at("type"),(BYTE*)data.data(),(DWORD)data.size());}RegCloseKey(key);if(err!=0&&err!=ERROR_FILE_NOT_FOUND)throw std::runtime_error("原生设置写入失败");}
 static Json setting_text(const fs::path& player,const std::wstring& value){if(fs::exists(player/L"PotPlayerMini64.ini"))return {{"exists",true},{"ini",true},{"value",utf8(value)}};std::string data((const char*)value.c_str(),(value.size()+1)*2);return {{"exists",true},{"ini",false},{"type",REG_SZ},{"data",hex(data)}};}
@@ -66,7 +67,9 @@ static void remove_payload(const fs::path& folder){
  fs::remove(folder,ec);
 }
 static Json configure(fs::path player,fs::path root,bool registration,bool adding,std::function<void(std::wstring)> status={}){
- player=validate(player);closed(player);
+ player=validate(player);
+ if(adding)setup_player::require_supported(player);
+ closed(player);
  if(root.empty())root=install_root(player);
  root=fs::absolute(root).lexically_normal().make_preferred();
  NamedLock lock(L"Local\\PotPlayer.SubtitleDownload.Setup."+wide(id(player)));
