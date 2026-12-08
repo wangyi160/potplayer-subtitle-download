@@ -7,7 +7,7 @@ int wmain(int argc,wchar_t** argv){
   fs::path work=argv[3];fs::create_directories(work);
   std::atomic_bool stop{false};PotAudio decoder(argv[1]);
   auto wav=work/L"decoded.wav";auto duration=decoder.extract(argv[2],wav,0,stop);
-  autosync::Vad vad;vad.open(argv[1]);auto speech=vad.scan(wav,stop,{});
+  autosync::Vad vad;vad.open();auto speech=vad.scan(wav,stop,{});
   if(speech.empty()||!*std::max_element(speech.begin(),speech.end()))throw std::runtime_error("No VAD output");
   std::vector<autosync::Span> spans;
   for(size_t i=0;i<speech.size();){if(speech[i]<.5f){++i;continue;}size_t a=i;while(i<speech.size()&&speech[i]>=.5f)++i;if(i-a>=4)spans.push_back({int(a*32),int(i*32)});}

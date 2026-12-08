@@ -1,8 +1,8 @@
 param([string]$Compiler='g++',[string]$Windres='windres')
 $ErrorActionPreference='Stop'
 $project=Split-Path $PSScriptRoot
-$work=Join-Path $project 'build\setup-version-check'
-$setup=Join-Path $project 'release\PotPlayer-Subtitle-Download-Setup-1.1.2.exe'
+$work=Join-Path $project ('build\setup-version-check-'+[guid]::NewGuid().ToString('N').Substring(0,8))
+$setup=Join-Path $project 'release\PotPlayer-Subtitle-Download-Setup-1.1.3.exe'
 if(Test-Path $work){throw 'Version test directory already exists; use a clean build directory'}
 New-Item -ItemType Directory -Path $work|Out-Null
 function Invoke-Native([string]$Exe,[string[]]$Arguments){

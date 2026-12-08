@@ -4,7 +4,7 @@
 #include <cstdint>
 
 // Only the VAD ABI is declared here. No transcription API or recognition worker.
-// Layout matches the two verified PotPlayer engine builds below.
+// Layout matches the bundled CPU engine; hashes pin the tested engine/model pair.
 extern "C" {
 struct whisper_vad_context;
 struct whisper_vad_context_params { int n_threads; bool use_gpu; int gpu_device; };
@@ -16,12 +16,11 @@ float* whisper_vad_probs(whisper_vad_context*);
 void whisper_vad_free(whisper_vad_context*);
 }
 namespace oc {
-inline bool verified_whisper_dll(const fs::path& dll) {
-    if(!fs::is_regular_file(dll))return false;
-    auto sha=hash_file(dll);
-    return sha=="b3d59747731cc2976a65077333e67a15eb7f848ea01f937e2930e269da6da797" ||
-           sha=="ffacf547e2be3a7b09761bba85af6536a2e2fa83e2a2e5a74b82e9fa3dcc264c";
+inline bool verified_vad_file(const fs::path& file,const char* expected) {
+    return fs::is_regular_file(file) && hash_file(file)==expected;
 }
+constexpr const char* vadEngineSha="ffacf547e2be3a7b09761bba85af6536a2e2fa83e2a2e5a74b82e9fa3dcc264c";
+constexpr const char* vadModelSha="2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987";
 inline int64_t millis(const std::ssub_match& h,const std::ssub_match& m,const std::ssub_match& s,const std::ssub_match& ms) {
     return ((std::stoll(h)*60+std::stoll(m))*60+std::stoll(s))*1000+std::stoll(ms);
 }

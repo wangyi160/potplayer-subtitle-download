@@ -51,29 +51,22 @@ struct Vad {
     decltype(&whisper_vad_probs) probs=nullptr;
     ~Vad(){if(ctx)release(ctx);if(dll)FreeLibrary(dll);}
     template<class T>T api(const char* symbol){
-        auto fn=GetProcAddress(dll,symbol);if(!fn)throw std::runtime_error("播放器的 VAD 引擎版本不兼容");
+        auto fn=GetProcAddress(dll,symbol);if(!fn)throw std::runtime_error("人声检测组件不兼容，请重新安装插件");
         return reinterpret_cast<T>(fn);
     }
-    void open(const fs::path& player) {
-        fs::path model,library;
-        for(auto root:{player,env(L"APPDATA")/L"PotPlayerMini64"})
-            for(auto folder:{root/L"Module/Whisper",root/L"Engine"}){
-                if(model.empty() && fs::is_regular_file(folder/L"whisper.bin")) model=folder/L"whisper.bin";
-                for(auto family:{L"CPU",L"Vulkan"}){
-                    auto file=folder/family/L"whisper64.dll";
-                    if(library.empty() && verified_whisper_dll(file))library=file;
-                }
-            }
-        if(model.empty()||library.empty())throw std::runtime_error("需要播放器已适配的 Whisper 引擎和 VAD 模型");
+    void open(const fs::path& components=self().parent_path()) {
+        const auto library=components/L"whisper64.dll",model=components/L"whisper.bin";
+        if(!verified_vad_file(library,vadEngineSha)||!verified_vad_file(model,vadModelSha))
+            throw std::runtime_error("插件的人声检测组件缺失或损坏，请重新安装插件");
         dll=LoadLibraryExW(library.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-        if(!dll)throw std::runtime_error("无法加载播放器的 VAD 引擎");
+        if(!dll)throw std::runtime_error("无法加载插件的人声检测引擎");
         release=api<decltype(release)>("whisper_vad_free");
         detect=api<decltype(detect)>("whisper_vad_detect_speech");
         count=api<decltype(count)>("whisper_vad_n_probs");probs=api<decltype(probs)>("whisper_vad_probs");
         auto params=api<decltype(&whisper_vad_default_context_params)>("whisper_vad_default_context_params")();
         params.n_threads=2;params.use_gpu=false;
         ctx=api<decltype(&whisper_vad_init_from_file_with_params)>("whisper_vad_init_from_file_with_params")(str(model).c_str(),params);
-        if(!ctx)throw std::runtime_error("无法读取播放器的 VAD 模型");
+        if(!ctx)throw std::runtime_error("无法读取插件的人声检测模型");
     }
     std::vector<float> scan(const fs::path& wav,std::atomic_bool& stop,std::function<void(int)> progress) {
         const uint64_t frames=(wav_duration(wav)+31)/32;

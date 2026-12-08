@@ -47,7 +47,7 @@ inline int job(const std::vector<std::wstring>& args,DWORD pid,const Json& addon
         if(file.empty() || stop){label(L"已取消对轴");return 0;}
         if(lower(file.extension().wstring())!=L".srt")throw std::runtime_error("请选择 SRT 字幕");
         Subtitle sub(file);
-        Vad vad;vad.open(player);
+        Vad vad;vad.open();
         Scratch scratch{local()/L"Native/SubtitleSync/Work"/std::to_wstring(token)};
         auto wav=scratch.dir/L"analysis.wav";
         const auto prefs=json(path(addon.at("settings"))/L"settings.json");

@@ -1,0 +1,19 @@
+{
+  "purpose": "CPU voice activity detection for subtitle fine tuning only",
+  "files": {
+    "whisper64.dll": {
+      "bytes": 6174720,
+      "sha256": "ffacf547e2be3a7b09761bba85af6536a2e2fa83e2a2e5a74b82e9fa3dcc264c",
+      "source": "Verified PotPlayer 1.7.23172 x64 Module/Whisper/CPU engine",
+      "upstream": "https://github.com/ggml-org/whisper.cpp",
+      "license": "MIT"
+    },
+    "whisper.bin": {
+      "bytes": 885098,
+      "sha256": "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987",
+      "source": "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin",
+      "model": "Silero VAD v6.2.0 (GGML)",
+      "license": "MIT"
+    }
+  }
+}
